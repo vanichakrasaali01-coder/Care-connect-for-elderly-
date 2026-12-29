@@ -70,6 +70,21 @@ const categories = ['Medicine delivery', 'Grocery shopping', 'Hospital visit', '
 const roleLabels = { elderly: 'elderlyRole', family: 'familyRole', volunteer: 'volunteerRole', admin: 'adminRole' }
 const icons = { dashboard: Home, requests: HeartHandshake, volunteers: Compass, medicines: Pill, family: Users, notifications: Bell, profile: UserRound, settings: Settings, help: CircleHelp, admin: Activity }
 const statusTone = { Pending: 'amber', 'Volunteer Assigned': 'blue', Accepted: 'blue', 'In Progress': 'green', Completed: 'green', Cancelled: 'gray' }
+async function hashPassword(password) {
+  const bytes = new TextEncoder().encode(password)
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function readLocalAccounts() {
+  try {
+    const accounts = JSON.parse(localStorage.getItem('careconnect-accounts') || '[]')
+    return Array.isArray(accounts) ? accounts : []
+  } catch {
+    return []
+  }
+}
+
 function Avatar({ initials, className = '' }) {
   return <span className={`avatar ${className}`} aria-hidden="true">{initials || 'CC'}</span>
 }
@@ -354,12 +369,58 @@ export default function App() {
       openPage('dashboard')
       return notify(`Welcome back, ${profile.full_name || 'friend'}.`)
     }
-    return notify('Supabase is not configured. Use one of the demo accounts to explore.', 'error')
+    const normalizedEmail = email.trim().toLowerCase()
+    const account = readLocalAccounts().find(item => item.email === normalizedEmail)
+    if (!account) return notify('No local account exists with this email. Create an account first.', 'error')
+    const passwordHash = await hashPassword(password)
+    if (account.passwordHash !== passwordHash) return notify('The email or password is incorrect.', 'error')
+    const localUser = { id: account.id, name: account.name, email: account.email, role: account.role, phone: account.phone, demo: true }
+    const accountData = readData(`careconnect-data-local-${account.id}`)
+    accountData.profile = { ...accountData.profile, ...account.profile }
+    setData(accountData)
+    setUser(localUser)
+    openPage('dashboard')
+    return notify(`Welcome back, ${account.name}.`)
   }
 
   async function createAccount(form) {
-    if (!supabaseConfigured) return notify('Registration needs Supabase. Explore a demo account, or configure your Supabase keys.', 'error')
     if (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) return notify('Use 8+ characters with at least one letter and one number.', 'error')
+    if (!supabaseConfigured) {
+      const normalizedEmail = form.email.trim().toLowerCase()
+      const accounts = readLocalAccounts()
+      if (accounts.some(account => account.email === normalizedEmail)) return notify('An account already exists with this email address.', 'error')
+      const id = crypto.randomUUID()
+      const account = {
+        id,
+        name: form.name.trim(),
+        email: normalizedEmail,
+        phone: form.phone.trim(),
+        role: form.role,
+        passwordHash: await hashPassword(form.password),
+        profile: {
+          phone: form.phone.trim(),
+          address: form.address,
+          emergencyName: form.emergencyName,
+          emergencyPhone: form.emergencyPhone,
+          language: 'en',
+          shareWithFamily: form.role === 'elderly',
+          age: form.age,
+          skills: form.skills,
+        },
+      }
+      localStorage.setItem('careconnect-accounts', JSON.stringify([...accounts, account]))
+      const accountData = structuredClone(initialData)
+      accountData.profile = { ...accountData.profile, ...account.profile }
+      accountData.requests = []
+      accountData.medicines = form.role === 'elderly' ? accountData.medicines : []
+      accountData.notifications = [{ id: crypto.randomUUID(), title: 'Your local account is ready', detail: 'This account is saved on this device in demo mode.', time: 'Just now', unread: true }]
+      accountData.familyConnections = []
+      localStorage.setItem(`careconnect-data-local-${id}`, JSON.stringify(accountData))
+      setData(accountData)
+      setUser({ id, name: account.name, email: account.email, role: account.role, phone: account.phone, demo: true })
+      openPage('dashboard')
+      return notify('Your local demo account was created. It works on this device.')
+    }
     const { data: auth, error } = await supabase.auth.signUp({ email: form.email, password: form.password, options: { data: {
       full_name: form.name, role: form.role, phone: form.phone, age: form.age, address: form.address,
       emergency_contact_name: form.emergencyName, emergency_contact_phone: form.emergencyPhone,
@@ -682,23 +743,45 @@ export default function App() {
     notify('Report status updated.')
   }
 
-  function startVoice() {
+  function executeVoiceCommand(text) {
+    const transcript = (text || '').toLowerCase()
+    if (transcript.includes('medicine') || transcript.includes('ಔಷಧಿ')) openPage('medicines')
+    else if (transcript.includes('volunteer') || transcript.includes('ಸ್ವಯಂಸೇವಕ')) openPage('volunteers')
+    else if (transcript.includes('request') || transcript.includes('ಸಹಾಯ')) setModal({ type: 'request' })
+    else if (transcript.includes('sos') || transcript.includes('emergency') || transcript.includes('ತುರ್ತು')) requestSOS()
+    else if (transcript.includes('status') || transcript.includes('ವಿನಂತಿ')) openPage('requests')
+    else notify(`I heard “${text}”. Try one of the suggested commands.`, 'info')
+  }
+
+  function startVoice(spokenText) {
+    if (spokenText) {
+      executeVoiceCommand(spokenText)
+      setModal(null)
+      return
+    }
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!SpeechRecognition) return notify('Voice recognition is not supported in this browser. Try Chrome or Edge.', 'error')
+    if (!SpeechRecognition) {
+      setModal({ type: 'voice' })
+      notify('Microphone recognition is unavailable. Type or tap a command instead.', 'info')
+      return
+    }
     const recognition = new SpeechRecognition()
     recognition.lang = lang === 'kn' ? 'kn-IN' : 'en-IN'
-    recognition.onresult = (event) => {
-      const text = event.results[0][0].transcript.toLowerCase()
-      if (text.includes('medicine') || text.includes('ಔಷಧಿ')) openPage('medicines')
-      else if (text.includes('volunteer') || text.includes('ಸ್ವಯಂಸೇವಕ')) openPage('volunteers')
-      else if (text.includes('request') || text.includes('ಸಹಾಯ')) setModal({ type: 'request' })
-      else if (text.includes('sos') || text.includes('emergency') || text.includes('ತುರ್ತು')) requestSOS()
-      else if (text.includes('status') || text.includes('ವಿನಂತಿ')) openPage('requests')
-      else notify(`I heard “${event.results[0][0].transcript}”. Try one of the suggested commands.`, 'info')
+    recognition.interimResults = false
+    recognition.continuous = false
+    recognition.onresult = event => executeVoiceCommand(event.results[0][0].transcript)
+    recognition.onerror = event => {
+      setModal({ type: 'voice' })
+      notify(event.error === 'not-allowed' ? 'Microphone permission was not granted. Use typed commands instead.' : 'I couldn’t hear that clearly. Please try again or use a typed command.', 'error')
     }
-    recognition.onerror = () => notify('I couldn’t hear that clearly. Please try again.', 'error')
-    recognition.start()
-    notify('Listening…', 'info')
+    recognition.onend = () => {}
+    try {
+      recognition.start()
+      notify('Listening…', 'info')
+    } catch {
+      setModal({ type: 'voice' })
+      notify('Could not start the microphone. Use typed commands instead.', 'error')
+    }
   }
 
   if (!user) return <AuthScreen t={t} mode={authMode} setMode={setAuthMode} onSignIn={signIn} onRegister={createAccount} onDemo={signInDemo} notify={notify} notice={notice} />
@@ -779,12 +862,15 @@ function AuthScreen({ t, mode, setMode, onSignIn, onRegister, onDemo, notify, no
     event.preventDefault()
     if (mode === 'register') {
       if (!form.name.trim() || !/^\S+@\S+\.\S+$/.test(form.email)) return notify('Add your name and a valid email address.', 'error')
-    } else if (!/^\S+@\S+\.\S+$/.test(form.email) || !form.password) return notify('Enter a valid email address and password.', 'error')
+    } else if (!/^\S+@\S+\.\S+$/.test(form.email) || (mode !== 'forgot' && !form.password)) return notify('Enter a valid email address and password.', 'error')
     setBusy(true)
     try {
       if (mode === 'register') await onRegister(form)
       else if (mode === 'forgot') {
-        if (!supabaseConfigured) return notify('Password reset requires configured Supabase authentication.', 'error')
+        if (!supabaseConfigured) {
+          const account = readLocalAccounts().find(item => item.email === form.email.trim().toLowerCase())
+          return notify(account ? 'Local accounts have no email reset service. Use the account password or create a new account.' : 'No local account exists with this email.', account ? 'info' : 'error')
+        }
         const { error } = await supabase.auth.resetPasswordForEmail(form.email)
         if (error) notify(error.message, 'error')
         else notify('Password reset link sent. Check your email.')
@@ -1075,6 +1161,7 @@ function Modal({ type, details, t, data, onClose, onRequest, onMedicine, onRatin
   const [comment, setComment] = useState('')
   const [report, setReport] = useState({ reason: 'Safety concern', details: '' })
   const [permission, setPermission] = useState('')
+  const [voiceText, setVoiceText] = useState('')
   const set = (key, value) => setForm(prev => ({ ...prev, [key]: value }))
   if (type.startsWith('sos-')) return <div className="modal-backdrop" onClick={onClose}><div className="modal-card sos-result" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className={`sos-result-icon ${type === 'sos-sent' ? 'sos-success' : type === 'sos-demo' || type === 'sos-no-recipients' ? 'sos-demo' : 'sos-failure'}`}>{type === 'sos-sent' ? <CheckCircle2 size={28} /> : type === 'sos-demo' || type === 'sos-no-recipients' ? <Shield size={28} /> : <Zap size={28} />}</span><h2>{type === 'sos-sent' ? 'SOS recorded' : type === 'sos-demo' ? 'Demo mode — no alert sent' : type === 'sos-no-recipients' ? 'SOS recorded — no recipients' : 'SOS could not be confirmed'}</h2><p>{type === 'sos-demo' ? 'No emergency notification was sent. Configure Supabase and the backend to enable real family notifications. If you need immediate help, call your local emergency services.' : type === 'sos-sent' ? `Your alert was recorded. In-app notifications were created for ${details.recipients ? `${details.recipients} connected family member${details.recipients === 1 ? '' : 's'}` : ''}${details.recipients && details.volunteers ? ' and ' : ''}${details.volunteers ? `${details.volunteers} nearby volunteer${details.volunteers === 1 ? '' : 's'}` : ''}. This does not contact emergency services.` : type === 'sos-no-recipients' ? 'The alert was recorded, but no registered family or nearby volunteers were notified. Contact your emergency contact or local emergency services directly.' : details.message}</p><div className="sos-contact-card"><span className="side-icon peach"><Zap size={17} /></span><span><strong>{details.emergencyName || 'Emergency contact'}</strong><small>{details.emergencyPhone || 'Add a trusted contact in your profile. For immediate help, call local emergency services.'}</small></span>{details.emergencyPhone && <a className="button button-outline button-small" href={`tel:${details.emergencyPhone.replace(/[^+\d]/g, '')}`}>Call now</a>}</div><button className="button button-primary modal-submit" onClick={onClose}>Close</button></div></div>
   if (type === 'request') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card" onClick={e => e.stopPropagation()}><div className="modal-heading"><span className="modal-icon mint"><HeartHandshake size={22} /></span><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="eyebrow">WE’RE RIGHT HERE</span><h2>{t.newRequest}</h2><p>Tell us a little about what would make today easier.</p></div><form className="modal-form" onSubmit={e => { e.preventDefault(); if (!form.description.trim() || !form.location.trim() || !form.date) return; onRequest({ ...form }) }}>
@@ -1082,7 +1169,7 @@ function Modal({ type, details, t, data, onClose, onRequest, onMedicine, onRatin
   if (type === 'medicine') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><span className="modal-icon mint"><Pill size={22} /></span><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="eyebrow">A GENTLE REMINDER</span><h2>{t.addMedicine}</h2><p>Your reminders are private and saved on this device.</p></div><form className="modal-form" onSubmit={e => { e.preventDefault(); if (!medicine.name.trim() || !medicine.dosage.trim()) return; onMedicine({ ...medicine, reminderTime: medicine.time, time: new Date(`2000-01-01T${medicine.time}`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }) }}><label>Medicine name<input value={medicine.name} onChange={e => setMedicine(prev => ({ ...prev, name: e.target.value }))} placeholder="e.g. Vitamin D3" required /></label><label>Dosage<input value={medicine.dosage} onChange={e => setMedicine(prev => ({ ...prev, dosage: e.target.value }))} placeholder="e.g. 1 tablet · 500 mg" required /></label><div className="form-row"><label>Time<input type="time" value={medicine.time} onChange={e => setMedicine(prev => ({ ...prev, time: e.target.value }))} required /></label><label>Frequency<select value={medicine.frequency} onChange={e => setMedicine(prev => ({ ...prev, frequency: e.target.value }))}>{['Every day', 'Twice a day', 'Weekly', 'As needed'].map(value => <option key={value}>{value}</option>)}</select></label></div><div className="modal-actions"><button className="button button-outline" type="button" onClick={onClose}>{t.cancel}</button><button className="button button-primary" type="submit"><Plus size={16} />{t.addMedicine}</button></div></form></div></div>
   if (type === 'rating') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><span className="modal-icon peach"><Heart size={22} /></span><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="eyebrow">KINDNESS GOES BOTH WAYS</span><h2>How was {details.request.volunteer}?</h2><p>Your feedback helps neighbors find thoughtful, trusted care.</p></div><form className="modal-form" onSubmit={event => { event.preventDefault(); onRating(details.request.id, details.request.volunteerId, { stars: rating, comment }) }}><div className="rating-picker" role="radiogroup" aria-label="Volunteer rating">{[1, 2, 3, 4, 5].map(value => <button key={value} type="button" role="radio" aria-checked={rating === value} aria-label={`${value} star${value === 1 ? '' : 's'}`} className={value <= rating ? 'rating-star selected' : 'rating-star'} onClick={() => setRating(value)}>★</button>)}</div><label>Share a few words (optional)<textarea value={comment} onChange={event => setComment(event.target.value)} maxLength={2000} rows="3" placeholder="What did you appreciate?" /></label><div className="modal-actions"><button className="button button-outline" type="button" onClick={onClose}>{t.cancel}</button><button className="button button-primary" type="submit"><Check size={16} /> Send rating</button></div></form></div></div>
   if (type === 'report') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal" onClick={event => event.stopPropagation()}><div className="modal-heading"><span className="modal-icon peach"><Shield size={21} /></span><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="eyebrow">HELP KEEP CARE CONNECTED</span><h2>Report {details.target.name}</h2><p>Your report is private and will be reviewed by an administrator.</p></div><form className="modal-form" onSubmit={event => { event.preventDefault(); onReport(details.target, report) }}><label>Reason<select value={report.reason} onChange={event => setReport(previous => ({ ...previous, reason: event.target.value }))}>{['Safety concern', 'Inappropriate behavior', 'Incorrect information', 'Other concern'].map(reason => <option key={reason}>{reason}</option>)}</select></label><label>What happened?<textarea rows="4" maxLength={2000} value={report.details} onChange={event => setReport(previous => ({ ...previous, details: event.target.value }))} placeholder="Share only what is needed for us to review your report." required /></label><div className="modal-actions"><button className="button button-outline" type="button" onClick={onClose}>{t.cancel}</button><button className="button button-primary" type="submit"><Shield size={15} /> Submit report</button></div></form></div></div>
-  if (type === 'voice') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal voice-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="voice-modal-icon"><Volume2 size={27} /></span><span className="eyebrow">YOUR VOICE, YOUR CHOICE</span><h2>{t.voice}</h2><p>{t.voiceHelp}</p><div className="voice-command-list"><span>“Request help”</span><span>“Open my medicines”</span><span>“Send SOS”</span><span>“Find volunteers”</span><span>“Check request status”</span></div>{permission && <p>{permission}</p>}<button className="button button-primary modal-submit" onClick={() => { onVoice(); onClose() }}><Volume2 size={17} /> Start listening</button><small>Your browser may ask permission to use your microphone.</small></div></div>
+  if (type === 'voice') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal voice-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="voice-modal-icon"><Volume2 size={27} /></span><span className="eyebrow">YOUR VOICE, YOUR CHOICE</span><h2>{t.voice}</h2><p>{t.voiceHelp}</p><div className="voice-command-list"><span>“Request help”</span><span>“Open my medicines”</span><span>“Send SOS”</span><span>“Find volunteers”</span><span>“Check request status”</span></div><form className="modal-form" onSubmit={event => { event.preventDefault(); if (voiceText.trim()) onVoice(voiceText.trim()) }}><label>Or type a command<input value={voiceText} onChange={event => setVoiceText(event.target.value)} placeholder='Try “open my medicines”' /></label><button className="button button-primary modal-submit" type="submit" disabled={!voiceText.trim()}><Send size={16} /> Run command</button></form>{permission && <p>{permission}</p>}<button className="button button-outline modal-submit" onClick={() => onVoice()}><Volume2 size={17} /> Start listening</button><small>Your browser may ask permission to use your microphone.</small></div></div>
   return null
 }
 

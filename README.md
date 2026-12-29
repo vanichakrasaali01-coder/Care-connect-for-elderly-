@@ -24,6 +24,8 @@ Choose an account on the sign-in page. Demo sign-in does not require a password:
 
 Demo data and actions are saved in this browser's local storage. Demo accounts, people, locations, request statuses, and notifications are **sample data**, not real people or live services. In demo mode, SOS displays an explicit notice and **does not send an alert**.
 
+When Supabase is not configured, you can also create a normal account through “Create account.” That account is stored locally on this browser and is marked as a demo account. It can sign out and sign back in using the same email and password. Local accounts are not secure shared accounts and are not available on other devices.
+
 ## Configure Supabase
 
 1. Create a Supabase project and apply [`supabase/schema.sql`](./supabase/schema.sql) in its SQL editor.
@@ -43,6 +45,7 @@ Supabase Auth creates a user profile and starter elderly/volunteer profile via t
 - Consent-based browser geolocation and an OpenStreetMap/Leaflet community map.
 - Medicine reminders, take/undo, family-sharing preference, notification center, and alert history.
 - English/Kannada interface selection, browser speech-recognition commands, and light/dark themes.
+- Voice commands work through supported browser speech recognition. When microphone recognition is unavailable or denied, the assistant opens a typed-command fallback.
 - Supabase Auth, Postgres schema with row-level security, private profile fields, and an authenticated Express SOS endpoint.
 
 External service limitations are shown in the interface: demo data is local-only, sample map pins/distances are illustrative, family invitations and photo uploads need additional integration, and Realtime notification delivery requires the user to be connected to the configured Supabase project.
