@@ -760,7 +760,7 @@ export default function App() {
   }
 
   function executeVoiceCommand(text) {
-    const transcript = (text || '').toLowerCase()
+    const transcript = String(text ?? '').trim().toLowerCase()
     setModal(null)
     if (transcript.includes('medicine') || transcript.includes('ಔಷಧಿ') || transcript.includes('ಮೆಡಿಸಿನ್')) {
       openPage('medicines')
@@ -796,12 +796,13 @@ export default function App() {
     }
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!SpeechRecognition) {
-      setModal({ type: 'voice' })
+      setModal({ type: 'voice', listening: false })
       const message = 'Microphone recognition is unavailable. Type or tap a command instead.'
       notify(message, 'info')
       speakText(message)
       return
     }
+    setModal({ type: 'voice', listening: true })
     const recognition = new SpeechRecognition()
     recognition.lang = lang === 'kn' ? 'kn-IN' : 'en-IN'
     recognition.interimResults = false
@@ -809,19 +810,26 @@ export default function App() {
     recognition.maxAlternatives = 3
     recognition.onstart = () => {
       const message = lang === 'kn' ? 'ಕೇಳುತ್ತಿದೆ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಆದೇಶವನ್ನು ಹೇಳಿ.' : 'Listening. Please say a command.'
-      setModal(null)
+      setModal({ type: 'voice', listening: true })
       notify(message, 'info')
       speakText(message)
     }
-    recognition.onresult = event => executeVoiceCommand(event.results[0][0].transcript)
+    recognition.onresult = event => {
+      const alternatives = Array.from(event.results?.[0] || [])
+      const transcript = alternatives
+        .map(alternative => String(alternative?.transcript || '').trim())
+        .find(Boolean)
+        || String(event.results?.[0]?.[0]?.transcript || '').trim()
+      executeVoiceCommand(transcript)
+    }
     recognition.onnomatch = () => {
       const message = lang === 'kn' ? 'ಆದೇಶವನ್ನು ಕೇಳಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.' : 'I could not recognize the command. Please try again.'
-      setModal({ type: 'voice' })
+      setModal({ type: 'voice', listening: false })
       notify(message, 'error')
       speakText(message)
     }
     recognition.onerror = event => {
-      setModal({ type: 'voice' })
+      setModal({ type: 'voice', listening: false })
       const message = event.error === 'not-allowed'
         ? 'Microphone permission was not granted. Allow microphone access or use typed commands instead.'
         : event.error === 'no-speech'
@@ -830,12 +838,14 @@ export default function App() {
       notify(message, 'error')
       speakText(message)
     }
-    recognition.onend = () => {}
+    recognition.onend = () => {
+      setModal(previous => previous?.type === 'voice' ? { ...previous, listening: false } : previous)
+    }
     try {
       recognition.start()
       notify('Listening…', 'info')
     } catch {
-      setModal({ type: 'voice' })
+      setModal({ type: 'voice', listening: false })
       notify('Could not start the microphone. Use typed commands instead.', 'error')
     }
   }
@@ -1225,7 +1235,7 @@ function Modal({ type, details, t, data, onClose, onRequest, onMedicine, onRatin
   if (type === 'medicine') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><span className="modal-icon mint"><Pill size={22} /></span><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="eyebrow">A GENTLE REMINDER</span><h2>{t.addMedicine}</h2><p>Your reminders are private and saved on this device.</p></div><form className="modal-form" onSubmit={e => { e.preventDefault(); if (!medicine.name.trim() || !medicine.dosage.trim()) return; onMedicine({ ...medicine, reminderTime: medicine.time, time: new Date(`2000-01-01T${medicine.time}`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }) }}><label>Medicine name<input value={medicine.name} onChange={e => setMedicine(prev => ({ ...prev, name: e.target.value }))} placeholder="e.g. Vitamin D3" required /></label><label>Dosage<input value={medicine.dosage} onChange={e => setMedicine(prev => ({ ...prev, dosage: e.target.value }))} placeholder="e.g. 1 tablet · 500 mg" required /></label><div className="form-row"><label>Time<input type="time" value={medicine.time} onChange={e => setMedicine(prev => ({ ...prev, time: e.target.value }))} required /></label><label>Frequency<select value={medicine.frequency} onChange={e => setMedicine(prev => ({ ...prev, frequency: e.target.value }))}>{['Every day', 'Twice a day', 'Weekly', 'As needed'].map(value => <option key={value}>{value}</option>)}</select></label></div><div className="modal-actions"><button className="button button-outline" type="button" onClick={onClose}>{t.cancel}</button><button className="button button-primary" type="submit"><Plus size={16} />{t.addMedicine}</button></div></form></div></div>
   if (type === 'rating') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><span className="modal-icon peach"><Heart size={22} /></span><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="eyebrow">KINDNESS GOES BOTH WAYS</span><h2>How was {details.request.volunteer}?</h2><p>Your feedback helps neighbors find thoughtful, trusted care.</p></div><form className="modal-form" onSubmit={event => { event.preventDefault(); onRating(details.request.id, details.request.volunteerId, { stars: rating, comment }) }}><div className="rating-picker" role="radiogroup" aria-label="Volunteer rating">{[1, 2, 3, 4, 5].map(value => <button key={value} type="button" role="radio" aria-checked={rating === value} aria-label={`${value} star${value === 1 ? '' : 's'}`} className={value <= rating ? 'rating-star selected' : 'rating-star'} onClick={() => setRating(value)}>★</button>)}</div><label>Share a few words (optional)<textarea value={comment} onChange={event => setComment(event.target.value)} maxLength={2000} rows="3" placeholder="What did you appreciate?" /></label><div className="modal-actions"><button className="button button-outline" type="button" onClick={onClose}>{t.cancel}</button><button className="button button-primary" type="submit"><Check size={16} /> Send rating</button></div></form></div></div>
   if (type === 'report') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal" onClick={event => event.stopPropagation()}><div className="modal-heading"><span className="modal-icon peach"><Shield size={21} /></span><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="eyebrow">HELP KEEP CARE CONNECTED</span><h2>Report {details.target.name}</h2><p>Your report is private and will be reviewed by an administrator.</p></div><form className="modal-form" onSubmit={event => { event.preventDefault(); onReport(details.target, report) }}><label>Reason<select value={report.reason} onChange={event => setReport(previous => ({ ...previous, reason: event.target.value }))}>{['Safety concern', 'Inappropriate behavior', 'Incorrect information', 'Other concern'].map(reason => <option key={reason}>{reason}</option>)}</select></label><label>What happened?<textarea rows="4" maxLength={2000} value={report.details} onChange={event => setReport(previous => ({ ...previous, details: event.target.value }))} placeholder="Share only what is needed for us to review your report." required /></label><div className="modal-actions"><button className="button button-outline" type="button" onClick={onClose}>{t.cancel}</button><button className="button button-primary" type="submit"><Shield size={15} /> Submit report</button></div></form></div></div>
-  if (type === 'voice') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal voice-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="voice-modal-icon"><Volume2 size={27} /></span><span className="eyebrow">YOUR VOICE, YOUR CHOICE</span><h2>{t.voice}</h2><p>{t.voiceHelp}</p><div className="voice-command-list"><span>“Request help”</span><span>“Open my medicines”</span><span>“Send SOS”</span><span>“Find volunteers”</span><span>“Check request status”</span></div><form className="modal-form" onSubmit={event => { event.preventDefault(); if (voiceText.trim()) onVoice(voiceText.trim()) }}><label>Or type a command<input value={voiceText} onChange={event => setVoiceText(event.target.value)} placeholder='Try “open my medicines”' /></label><button className="button button-primary modal-submit" type="submit" disabled={!voiceText.trim()}><Send size={16} /> Run command</button></form>{permission && <p>{permission}</p>}<button className="button button-outline modal-submit" onClick={() => onVoice()}><Volume2 size={17} /> Start listening</button><small>Your browser may ask permission to use your microphone.</small></div></div>
+  if (type === 'voice') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal voice-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="voice-modal-icon"><Volume2 size={27} /></span><span className="eyebrow">YOUR VOICE, YOUR CHOICE</span><h2>{t.voice}</h2><p>{t.voiceHelp}</p><div className="voice-command-list"><span>“Request help”</span><span>“Open my medicines”</span><span>“Send SOS”</span><span>“Find volunteers”</span><span>“Check request status”</span></div><div className="voice-live-status" role="status" aria-live="polite">{details.listening ? 'Listening… Please speak now.' : 'Ready — start listening or type a command.'}</div><form className="modal-form" onSubmit={event => { event.preventDefault(); if (voiceText.trim()) onVoice(voiceText.trim()) }}><label>Or type a command<input value={voiceText} onChange={event => setVoiceText(event.target.value)} placeholder='Try “open my medicines”' /></label><button className="button button-primary modal-submit" type="submit" disabled={!voiceText.trim()}><Send size={16} /> Run command</button></form>{permission && <p>{permission}</p>}<button className="button button-outline modal-submit" onClick={() => onVoice()} disabled={details.listening}><Volume2 size={17} /> {details.listening ? 'Listening…' : 'Start listening'}</button><small>Your browser may ask permission to use your microphone.</small></div></div>
   return null
 }
 

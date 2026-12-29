@@ -487,6 +487,7 @@ a { color: inherit; }
 .voice-modal-icon { margin: 2px auto 15px; color: #7184c1; background: #f0eff9; }
 .voice-command-list { margin: 15px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .voice-command-list span { padding: 7px 9px; border: 1px solid var(--border); border-radius: 20px; color: #73867b; background: var(--surface-alt); font-size: 8px; }
+.voice-live-status { margin: 10px 0 14px; min-height: 34px; padding: 9px 10px; border: 1px solid #dde9e1; border-radius: 8px; color: #4d8168; background: #eff6f1; font-size: 10px; font-weight: 600; }
 .rating-picker { display: flex; justify-content: center; gap: 8px; padding: 6px 0; }
 .rating-star { padding: 4px; border: 0; color: #d8ded9; background: transparent; font-size: 31px; line-height: 1; }
 .rating-star.selected { color: #dda64f; }
