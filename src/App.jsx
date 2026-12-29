@@ -743,14 +743,49 @@ export default function App() {
     notify('Report status updated.')
   }
 
+  function speakText(text) {
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return
+    window.speechSynthesis.cancel()
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.lang = lang === 'kn' ? 'kn-IN' : 'en-IN'
+    utterance.rate = 0.88
+    utterance.pitch = 1
+    utterance.volume = 1
+    const matchingVoice = window.speechSynthesis
+      .getVoices()
+      .find(voice => voice.lang?.toLowerCase().replace('_', '-') === utterance.lang)
+      || window.speechSynthesis.getVoices().find(voice => voice.lang?.toLowerCase().startsWith(lang === 'kn' ? 'kn' : 'en'))
+    if (matchingVoice) utterance.voice = matchingVoice
+    window.speechSynthesis.speak(utterance)
+  }
+
   function executeVoiceCommand(text) {
     const transcript = (text || '').toLowerCase()
-    if (transcript.includes('medicine') || transcript.includes('ಔಷಧಿ')) openPage('medicines')
-    else if (transcript.includes('volunteer') || transcript.includes('ಸ್ವಯಂಸೇವಕ')) openPage('volunteers')
-    else if (transcript.includes('request') || transcript.includes('ಸಹಾಯ')) setModal({ type: 'request' })
-    else if (transcript.includes('sos') || transcript.includes('emergency') || transcript.includes('ತುರ್ತು')) requestSOS()
-    else if (transcript.includes('status') || transcript.includes('ವಿನಂತಿ')) openPage('requests')
-    else notify(`I heard “${text}”. Try one of the suggested commands.`, 'info')
+    setModal(null)
+    if (transcript.includes('medicine') || transcript.includes('ಔಷಧಿ') || transcript.includes('ಮೆಡಿಸಿನ್')) {
+      openPage('medicines')
+      speakText(lang === 'kn' ? 'ಔಷಧಿ ಪುಟವನ್ನು ತೆರೆಯಲಾಗುತ್ತಿದೆ.' : 'Opening your medicine reminders.')
+      notify(lang === 'kn' ? 'ಔಷಧಿ ಪುಟವನ್ನು ತೆರೆಯಲಾಗಿದೆ.' : 'Opening medicine reminders.', 'info')
+    } else if (transcript.includes('volunteer') || transcript.includes('ಸ್ವಯಂಸೇವಕ')) {
+      openPage('volunteers')
+      speakText(lang === 'kn' ? 'ಹತ್ತಿರದ ಸ್ವಯಂಸೇವಕರನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.' : 'Showing nearby volunteers.')
+      notify(lang === 'kn' ? 'ಹತ್ತಿರದ ಸ್ವಯಂಸೇವಕರು ತೆರೆಯಲಾಗಿದೆ.' : 'Opening nearby volunteers.', 'info')
+    } else if (transcript.includes('status') || transcript.includes('ಸ್ಥಿತಿ') || transcript.includes('ವಿನಂತಿ ಸ್ಥಿತಿ')) {
+      openPage('requests')
+      speakText(lang === 'kn' ? 'ನಿಮ್ಮ ವಿನಂತಿಯ ಸ್ಥಿತಿಯನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.' : 'Showing your request status.')
+      notify(lang === 'kn' ? 'ವಿನಂತಿ ಸ್ಥಿತಿ ತೆರೆಯಲಾಗಿದೆ.' : 'Opening request status.', 'info')
+    } else if (transcript.includes('request') || transcript.includes('ಸಹಾಯ')) {
+      setModal({ type: 'request' })
+      speakText(lang === 'kn' ? 'ಹೊಸ ಸಹಾಯ ವಿನಂತಿ ತೆರೆಯಲಾಗುತ್ತಿದೆ.' : 'Opening a new help request.')
+      notify(lang === 'kn' ? 'ಹೊಸ ಸಹಾಯ ವಿನಂತಿ ತೆರೆಯಲಾಗಿದೆ.' : 'Opening a new help request.', 'info')
+    } else if (transcript.includes('sos') || transcript.includes('emergency') || transcript.includes('ತುರ್ತು')) {
+      speakText(lang === 'kn' ? 'ತುರ್ತು SOS ದೃಢೀಕರಿಸಲಾಗುತ್ತಿದೆ.' : 'Starting emergency SOS.')
+      requestSOS()
+    } else {
+      const response = `I heard “${text}”. Please try a supported command.`
+      notify(response, 'info')
+      speakText(lang === 'kn' ? 'ಆದೇಶವನ್ನು ಅರ್ಥಮಾಡಿಕೊಳ್ಳಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.' : 'I did not recognize that command. Please try again.')
+    }
   }
 
   function startVoice(spokenText) {
@@ -762,17 +797,38 @@ export default function App() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!SpeechRecognition) {
       setModal({ type: 'voice' })
-      notify('Microphone recognition is unavailable. Type or tap a command instead.', 'info')
+      const message = 'Microphone recognition is unavailable. Type or tap a command instead.'
+      notify(message, 'info')
+      speakText(message)
       return
     }
     const recognition = new SpeechRecognition()
     recognition.lang = lang === 'kn' ? 'kn-IN' : 'en-IN'
     recognition.interimResults = false
     recognition.continuous = false
+    recognition.maxAlternatives = 3
+    recognition.onstart = () => {
+      const message = lang === 'kn' ? 'ಕೇಳುತ್ತಿದೆ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ಆದೇಶವನ್ನು ಹೇಳಿ.' : 'Listening. Please say a command.'
+      setModal(null)
+      notify(message, 'info')
+      speakText(message)
+    }
     recognition.onresult = event => executeVoiceCommand(event.results[0][0].transcript)
+    recognition.onnomatch = () => {
+      const message = lang === 'kn' ? 'ಆದೇಶವನ್ನು ಕೇಳಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.' : 'I could not recognize the command. Please try again.'
+      setModal({ type: 'voice' })
+      notify(message, 'error')
+      speakText(message)
+    }
     recognition.onerror = event => {
       setModal({ type: 'voice' })
-      notify(event.error === 'not-allowed' ? 'Microphone permission was not granted. Use typed commands instead.' : 'I couldn’t hear that clearly. Please try again or use a typed command.', 'error')
+      const message = event.error === 'not-allowed'
+        ? 'Microphone permission was not granted. Allow microphone access or use typed commands instead.'
+        : event.error === 'no-speech'
+          ? 'No voice was heard. Please try again or use typed commands.'
+          : 'I couldn’t hear that clearly. Please try again or use a typed command.'
+      notify(message, 'error')
+      speakText(message)
     }
     recognition.onend = () => {}
     try {
