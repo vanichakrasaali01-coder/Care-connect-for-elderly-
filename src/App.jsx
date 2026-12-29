@@ -743,11 +743,16 @@ export default function App() {
     notify('Report status updated.')
   }
 
-  function speakText(text) {
+  function speakText(text, englishFallback = '') {
     if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return
     window.speechSynthesis.cancel()
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = lang === 'kn' ? 'kn-IN' : 'en-IN'
+    const voices = window.speechSynthesis.getVoices()
+    const exactKannadaVoice = lang === 'kn'
+      ? voices.find(voice => voice.lang?.toLowerCase().replace('_', '-') === 'kn-in')
+      : null
+    const spokenText = lang === 'kn' && !exactKannadaVoice && englishFallback ? englishFallback : text
+    const utterance = new SpeechSynthesisUtterance(spokenText)
+    utterance.lang = lang === 'kn' && exactKannadaVoice ? 'kn-IN' : 'en-IN'
     utterance.rate = 0.88
     utterance.pitch = 1
     utterance.volume = 1
@@ -760,26 +765,30 @@ export default function App() {
   }
 
   function executeVoiceCommand(text) {
-    const transcript = String(text ?? '').trim().toLowerCase()
+    const transcript = String(text ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/[“”"'.,!?]/g, ' ')
+      .replace(/\s+/g, ' ')
     setModal(null)
-    if (transcript.includes('medicine') || transcript.includes('ಔಷಧಿ') || transcript.includes('ಮೆಡಿಸಿನ್')) {
+    if (transcript.includes('medicine') || transcript.includes('medicines') || transcript.includes('ಔಷಧಿ') || transcript.includes('ಮೆಡಿಸಿನ್') || transcript.includes('ಮದ್ದ')) {
       openPage('medicines')
-      speakText(lang === 'kn' ? 'ಔಷಧಿ ಪುಟವನ್ನು ತೆರೆಯಲಾಗುತ್ತಿದೆ.' : 'Opening your medicine reminders.')
+      speakText(lang === 'kn' ? 'ಔಷಧಿ ಪುಟವನ್ನು ತೆರೆಯಲಾಗುತ್ತಿದೆ.' : 'Opening your medicine reminders.', 'Opening your medicine reminders.')
       notify(lang === 'kn' ? 'ಔಷಧಿ ಪುಟವನ್ನು ತೆರೆಯಲಾಗಿದೆ.' : 'Opening medicine reminders.', 'info')
-    } else if (transcript.includes('volunteer') || transcript.includes('ಸ್ವಯಂಸೇವಕ')) {
+    } else if (transcript.includes('volunteer') || transcript.includes('volunteers') || transcript.includes('ಸ್ವಯಂಸೇವಕ') || transcript.includes('ಸಹಾಯಕ')) {
       openPage('volunteers')
-      speakText(lang === 'kn' ? 'ಹತ್ತಿರದ ಸ್ವಯಂಸೇವಕರನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.' : 'Showing nearby volunteers.')
+      speakText(lang === 'kn' ? 'ಹತ್ತಿರದ ಸ್ವಯಂಸೇವಕರನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.' : 'Showing nearby volunteers.', 'Showing nearby volunteers.')
       notify(lang === 'kn' ? 'ಹತ್ತಿರದ ಸ್ವಯಂಸೇವಕರು ತೆರೆಯಲಾಗಿದೆ.' : 'Opening nearby volunteers.', 'info')
-    } else if (transcript.includes('status') || transcript.includes('ಸ್ಥಿತಿ') || transcript.includes('ವಿನಂತಿ ಸ್ಥಿತಿ')) {
+    } else if (transcript.includes('status') || transcript.includes('request status') || transcript.includes('ಸ್ಥಿತಿ') || transcript.includes('ವಿನಂತಿ ಸ್ಥಿತಿ') || transcript.includes('ವಿನಂತಿಯ ಸ್ಥಿತಿ')) {
       openPage('requests')
-      speakText(lang === 'kn' ? 'ನಿಮ್ಮ ವಿನಂತಿಯ ಸ್ಥಿತಿಯನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.' : 'Showing your request status.')
+      speakText(lang === 'kn' ? 'ನಿಮ್ಮ ವಿನಂತಿಯ ಸ್ಥಿತಿಯನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.' : 'Showing your request status.', 'Showing your request status.')
       notify(lang === 'kn' ? 'ವಿನಂತಿ ಸ್ಥಿತಿ ತೆರೆಯಲಾಗಿದೆ.' : 'Opening request status.', 'info')
-    } else if (transcript.includes('request') || transcript.includes('ಸಹಾಯ')) {
+    } else if (transcript.includes('request') || transcript.includes('help') || transcript.includes('ಸಹಾಯ') || transcript.includes('ವಿನಂತಿ ಮಾಡ')) {
       setModal({ type: 'request' })
-      speakText(lang === 'kn' ? 'ಹೊಸ ಸಹಾಯ ವಿನಂತಿ ತೆರೆಯಲಾಗುತ್ತಿದೆ.' : 'Opening a new help request.')
+      speakText(lang === 'kn' ? 'ಹೊಸ ಸಹಾಯ ವಿನಂತಿ ತೆರೆಯಲಾಗುತ್ತಿದೆ.' : 'Opening a new help request.', 'Opening a new help request.')
       notify(lang === 'kn' ? 'ಹೊಸ ಸಹಾಯ ವಿನಂತಿ ತೆರೆಯಲಾಗಿದೆ.' : 'Opening a new help request.', 'info')
     } else if (transcript.includes('sos') || transcript.includes('emergency') || transcript.includes('ತುರ್ತು')) {
-      speakText(lang === 'kn' ? 'ತುರ್ತು SOS ದೃಢೀಕರಿಸಲಾಗುತ್ತಿದೆ.' : 'Starting emergency SOS.')
+      speakText(lang === 'kn' ? 'ತುರ್ತು SOS ದೃಢೀಕರಿಸಲಾಗುತ್ತಿದೆ.' : 'Starting emergency SOS.', 'Starting emergency SOS.')
       requestSOS()
     } else {
       const response = `I heard “${text}”. Please try a supported command.`
@@ -797,7 +806,9 @@ export default function App() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!SpeechRecognition) {
       setModal({ type: 'voice', listening: false })
-      const message = 'Microphone recognition is unavailable. Type or tap a command instead.'
+      const message = lang === 'kn'
+        ? 'ಮೈಕ್ರೋಫೋನ್ ಗುರುತಿಸುವಿಕೆ ಲಭ್ಯವಿಲ್ಲ. ಆದೇಶವನ್ನು ಟೈಪ್ ಮಾಡಿ.'
+        : 'Microphone recognition is unavailable. Type or tap a command instead.'
       notify(message, 'info')
       speakText(message)
       return
@@ -830,11 +841,17 @@ export default function App() {
     }
     recognition.onerror = event => {
       setModal({ type: 'voice', listening: false })
-      const message = event.error === 'not-allowed'
-        ? 'Microphone permission was not granted. Allow microphone access or use typed commands instead.'
-        : event.error === 'no-speech'
-          ? 'No voice was heard. Please try again or use typed commands.'
-          : 'I couldn’t hear that clearly. Please try again or use a typed command.'
+      const message = lang === 'kn'
+        ? event.error === 'not-allowed'
+          ? 'ಮೈಕ್ರೋಫೋನ್ ಅನುಮತಿ ನೀಡಲಾಗಿಲ್ಲ. ಅನುಮತಿ ನೀಡಿ ಅಥವಾ ಆದೇಶವನ್ನು ಟೈಪ್ ಮಾಡಿ.'
+          : event.error === 'no-speech'
+            ? 'ಧ್ವನಿ ಕೇಳಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ಆದೇಶವನ್ನು ಟೈಪ್ ಮಾಡಿ.'
+            : 'ಆದೇಶವನ್ನು ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
+        : event.error === 'not-allowed'
+          ? 'Microphone permission was not granted. Allow microphone access or use typed commands instead.'
+          : event.error === 'no-speech'
+            ? 'No voice was heard. Please try again or use typed commands.'
+            : 'I couldn’t hear that clearly. Please try again or use a typed command.'
       notify(message, 'error')
       speakText(message)
     }
@@ -846,7 +863,7 @@ export default function App() {
       notify('Listening…', 'info')
     } catch {
       setModal({ type: 'voice', listening: false })
-      notify('Could not start the microphone. Use typed commands instead.', 'error')
+      notify(lang === 'kn' ? 'ಮೈಕ್ರೋಫೋನ್ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಆದೇಶವನ್ನು ಟೈಪ್ ಮಾಡಿ.' : 'Could not start the microphone. Use typed commands instead.', 'error')
     }
   }
 
@@ -915,7 +932,7 @@ export default function App() {
           {notice && <Toast notice={notice} onClose={() => setNotice(null)} />}
         </div>
       </main>
-      {modal && <Modal type={modal.type} details={modal} t={t} data={data} onClose={() => setModal(null)} onRequest={addRequest} onMedicine={addMedicine} onRating={submitRating} onReport={submitReport} onVoice={startVoice} />}
+      {modal && <Modal type={modal.type} details={modal} t={t} lang={lang} data={data} onClose={() => setModal(null)} onRequest={addRequest} onMedicine={addMedicine} onRating={submitRating} onReport={submitReport} onVoice={startVoice} />}
     </div>
   )
 }
@@ -1220,7 +1237,7 @@ function HelpPage({ t, onVoice }) {
   </div>
 }
 
-function Modal({ type, details, t, data, onClose, onRequest, onMedicine, onRating, onReport, onVoice }) {
+function Modal({ type, details, t, lang, data, onClose, onRequest, onMedicine, onRating, onReport, onVoice }) {
   const [form, setForm] = useState({ category: details.category || categories[0], description: '', location: data.profile?.address || '', date: '', priority: 'Medium' })
   const [medicine, setMedicine] = useState({ name: '', dosage: '', time: '08:00', frequency: 'Every day' })
   const [rating, setRating] = useState(5)
@@ -1235,7 +1252,14 @@ function Modal({ type, details, t, data, onClose, onRequest, onMedicine, onRatin
   if (type === 'medicine') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><span className="modal-icon mint"><Pill size={22} /></span><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="eyebrow">A GENTLE REMINDER</span><h2>{t.addMedicine}</h2><p>Your reminders are private and saved on this device.</p></div><form className="modal-form" onSubmit={e => { e.preventDefault(); if (!medicine.name.trim() || !medicine.dosage.trim()) return; onMedicine({ ...medicine, reminderTime: medicine.time, time: new Date(`2000-01-01T${medicine.time}`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }) }}><label>Medicine name<input value={medicine.name} onChange={e => setMedicine(prev => ({ ...prev, name: e.target.value }))} placeholder="e.g. Vitamin D3" required /></label><label>Dosage<input value={medicine.dosage} onChange={e => setMedicine(prev => ({ ...prev, dosage: e.target.value }))} placeholder="e.g. 1 tablet · 500 mg" required /></label><div className="form-row"><label>Time<input type="time" value={medicine.time} onChange={e => setMedicine(prev => ({ ...prev, time: e.target.value }))} required /></label><label>Frequency<select value={medicine.frequency} onChange={e => setMedicine(prev => ({ ...prev, frequency: e.target.value }))}>{['Every day', 'Twice a day', 'Weekly', 'As needed'].map(value => <option key={value}>{value}</option>)}</select></label></div><div className="modal-actions"><button className="button button-outline" type="button" onClick={onClose}>{t.cancel}</button><button className="button button-primary" type="submit"><Plus size={16} />{t.addMedicine}</button></div></form></div></div>
   if (type === 'rating') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><span className="modal-icon peach"><Heart size={22} /></span><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="eyebrow">KINDNESS GOES BOTH WAYS</span><h2>How was {details.request.volunteer}?</h2><p>Your feedback helps neighbors find thoughtful, trusted care.</p></div><form className="modal-form" onSubmit={event => { event.preventDefault(); onRating(details.request.id, details.request.volunteerId, { stars: rating, comment }) }}><div className="rating-picker" role="radiogroup" aria-label="Volunteer rating">{[1, 2, 3, 4, 5].map(value => <button key={value} type="button" role="radio" aria-checked={rating === value} aria-label={`${value} star${value === 1 ? '' : 's'}`} className={value <= rating ? 'rating-star selected' : 'rating-star'} onClick={() => setRating(value)}>★</button>)}</div><label>Share a few words (optional)<textarea value={comment} onChange={event => setComment(event.target.value)} maxLength={2000} rows="3" placeholder="What did you appreciate?" /></label><div className="modal-actions"><button className="button button-outline" type="button" onClick={onClose}>{t.cancel}</button><button className="button button-primary" type="submit"><Check size={16} /> Send rating</button></div></form></div></div>
   if (type === 'report') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal" onClick={event => event.stopPropagation()}><div className="modal-heading"><span className="modal-icon peach"><Shield size={21} /></span><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="eyebrow">HELP KEEP CARE CONNECTED</span><h2>Report {details.target.name}</h2><p>Your report is private and will be reviewed by an administrator.</p></div><form className="modal-form" onSubmit={event => { event.preventDefault(); onReport(details.target, report) }}><label>Reason<select value={report.reason} onChange={event => setReport(previous => ({ ...previous, reason: event.target.value }))}>{['Safety concern', 'Inappropriate behavior', 'Incorrect information', 'Other concern'].map(reason => <option key={reason}>{reason}</option>)}</select></label><label>What happened?<textarea rows="4" maxLength={2000} value={report.details} onChange={event => setReport(previous => ({ ...previous, details: event.target.value }))} placeholder="Share only what is needed for us to review your report." required /></label><div className="modal-actions"><button className="button button-outline" type="button" onClick={onClose}>{t.cancel}</button><button className="button button-primary" type="submit"><Shield size={15} /> Submit report</button></div></form></div></div>
-  if (type === 'voice') return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal voice-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={onClose} aria-label="Close"><X size={20} /></button><span className="voice-modal-icon"><Volume2 size={27} /></span><span className="eyebrow">YOUR VOICE, YOUR CHOICE</span><h2>{t.voice}</h2><p>{t.voiceHelp}</p><div className="voice-command-list"><span>“Request help”</span><span>“Open my medicines”</span><span>“Send SOS”</span><span>“Find volunteers”</span><span>“Check request status”</span></div><div className="voice-live-status" role="status" aria-live="polite">{details.listening ? 'Listening… Please speak now.' : 'Ready — start listening or type a command.'}</div><form className="modal-form" onSubmit={event => { event.preventDefault(); if (voiceText.trim()) onVoice(voiceText.trim()) }}><label>Or type a command<input value={voiceText} onChange={event => setVoiceText(event.target.value)} placeholder='Try “open my medicines”' /></label><button className="button button-primary modal-submit" type="submit" disabled={!voiceText.trim()}><Send size={16} /> Run command</button></form>{permission && <p>{permission}</p>}<button className="button button-outline modal-submit" onClick={() => onVoice()} disabled={details.listening}><Volume2 size={17} /> {details.listening ? 'Listening…' : 'Start listening'}</button><small>Your browser may ask permission to use your microphone.</small></div></div>
+  if (type === 'voice') {
+    const kannada = lang === 'kn'
+    const listeningText = kannada ? 'ಕೇಳುತ್ತಿದೆ… ದಯವಿಟ್ಟು ಈಗ ಮಾತನಾಡಿ.' : 'Listening… Please speak now.'
+    const readyText = kannada ? 'ಸಿದ್ಧವಾಗಿದೆ — ಕೇಳಲು ಪ್ರಾರಂಭಿಸಿ ಅಥವಾ ಆದೇಶವನ್ನು ಟೈಪ್ ಮಾಡಿ.' : 'Ready — start listening or type a command.'
+    return <div className="modal-backdrop" onClick={onClose}><div className="modal-card compact-modal voice-modal" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={onClose} aria-label={kannada ? 'ಮುಚ್ಚಿ' : 'Close'}><X size={20} /></button><span className="voice-modal-icon"><Volume2 size={27} /></span><span className="eyebrow">{kannada ? 'ನಿಮ್ಮ ಧ್ವನಿ, ನಿಮ್ಮ ಆಯ್ಕೆ' : 'YOUR VOICE, YOUR CHOICE'}</span><h2>{t.voice}</h2><p>{t.voiceHelp}</p><div className="voice-command-list">{(kannada
+      ? ['“ಸಹಾಯ ಕೇಳಿ”', '“ನನ್ನ ಔಷಧಿ”', '“ತುರ್ತು SOS”', '“ಸ್ವಯಂಸೇವಕರನ್ನು ಹುಡುಕಿ”', '“ವಿನಂತಿಯ ಸ್ಥಿತಿ”']
+      : ['“Request help”', '“Open my medicines”', '“Send SOS”', '“Find volunteers”', '“Check request status”']).map(command => <span key={command}>{command}</span>)}</div><div className="voice-live-status" role="status" aria-live="polite">{details.listening ? listeningText : readyText}</div><form className="modal-form" onSubmit={event => { event.preventDefault(); if (voiceText.trim()) onVoice(voiceText.trim()) }}><label>{kannada ? 'ಅಥವಾ ಆದೇಶವನ್ನು ಟೈಪ್ ಮಾಡಿ' : 'Or type a command'}<input value={voiceText} onChange={event => setVoiceText(event.target.value)} placeholder={kannada ? 'ಉದಾ. “ನನ್ನ ಔಷಧಿ”' : 'Try “open my medicines”'} /></label><button className="button button-primary modal-submit" type="submit" disabled={!voiceText.trim()}><Send size={16} /> {kannada ? 'ಆದೇಶ ಚಲಾಯಿಸಿ' : 'Run command'}</button></form>{permission && <p>{permission}</p>}<button className="button button-outline modal-submit" onClick={() => onVoice()} disabled={details.listening}><Volume2 size={17} /> {details.listening ? listeningText : (kannada ? 'ಕೇಳಲು ಪ್ರಾರಂಭಿಸಿ' : 'Start listening')}</button><small>{kannada ? 'ಮೈಕ್ರೋಫೋನ್ ಬಳಕೆಗಾಗಿ ಬ್ರೌಸರ್ ಅನುಮತಿ ಕೇಳಬಹುದು.' : 'Your browser may ask permission to use your microphone.'}</small></div></div>
+  }
   return null
 }
 

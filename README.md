@@ -45,7 +45,7 @@ Supabase Auth creates a user profile and starter elderly/volunteer profile via t
 - Consent-based browser geolocation and an OpenStreetMap/Leaflet community map.
 - Medicine reminders, take/undo, family-sharing preference, notification center, and alert history.
 - English/Kannada interface selection, browser speech-recognition commands, and light/dark themes.
-- Voice commands work through supported browser speech recognition and are answered aloud with browser speech synthesis. When microphone recognition is unavailable or denied, the assistant opens a typed-command fallback. Use an HTTPS or localhost page and allow microphone access for voice input.
+- Voice commands work through supported browser speech recognition and are answered aloud with browser speech synthesis. Kannada recognition uses `kn-IN` and the English/Kannada interface is available. Spoken replies fall back to an available English voice when the device has no Kannada speech-synthesis voice. Typed Kannada commands are supported. Use an HTTPS or localhost page and allow microphone access for voice input.
 - Supabase Auth, Postgres schema with row-level security, private profile fields, and an authenticated Express SOS endpoint.
 
 External service limitations are shown in the interface: demo data is local-only, sample map pins/distances are illustrative, family invitations and photo uploads need additional integration, and Realtime notification delivery requires the user to be connected to the configured Supabase project.
